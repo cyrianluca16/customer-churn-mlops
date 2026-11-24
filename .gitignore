@@ -1,0 +1,76 @@
+
+# ==============================
+# Environnements virtuels Python
+# ==============================
+venv/
+.venv/
+env/
+
+# ==============================
+# Python
+# ==============================
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# ==============================
+# Jupyter Notebook
+# ==============================
+.ipynb_checkpoints/
+
+# ==============================
+# MLflow
+# ==============================
+mlruns/
+mlartifacts/
+mlflow.db
+*.db
+*.sqlite
+*.sqlite3
+
+# ==============================
+# Données et datasets
+# ==============================
+data/
+datasets/
+# Décommenter si tu ne souhaites pas versionner le dataset :
+# WA_Fn-UseC_-Telco-Customer-Churn-*.csv
+
+# ==============================
+# Modèles Machine Learning
+# ==============================
+models/
+*.pkl
+*.joblib
+*.h5
+*.pt
+*.pth
+
+# ==============================
+# Logs
+# ==============================
+*.log
+logs/
+
+# ==============================
+# Variables d'environnement
+# ==============================
+.env
+.env.*
+!.env.example
+
+# ==============================
+# IDE et éditeurs
+# ==============================
+.vscode/
+.idea/
+
+# ==============================
+# Système
+# ==============================
+.DS_Store
+Thumbs.db
+desktop.ini
