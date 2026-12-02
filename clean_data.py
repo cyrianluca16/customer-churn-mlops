@@ -11,7 +11,8 @@ from sklearn.preprocessing import LabelEncoder
 from sklearn.impute import SimpleImputer
 import matplotlib.pyplot as plt
 import numpy as np
-
+import matplotlib.pyplot as plt
+import seaborn as sns
 
 def print_info(dataset):
     print(dataset.info())
@@ -23,15 +24,89 @@ def categorical_features(dataset):
     for col in str_col:
         dataset[col] = label_encoder.fit_transform(dataset[col])
     return dataset
+def drop_col(dataset):
+    dataset=dataset.drop(["customerID"],axis=1)
+    return dataset
+
+def str_to_float(df):
+    #df = df.pd.to_numeric(["TotalCharges"], errors='coerce')
+    df["TotalCharges"] = pd.to_numeric(df["TotalCharges"], errors="coerce")
+    return df
+
+def value_col(dataset):
+    for col in dataset:
+        print(dataset[col].value_counts())
+        
+def drop_line(df):
+    df = df.dropna()
+    return df
+def boxplot(df):
+
+    numeric_columns = df.select_dtypes(include=['int64', 'float64']).columns
+
+    plt.figure(figsize=(12, 6))
+
+    for i, col in enumerate(numeric_columns):
+        plt.subplot(1, len(numeric_columns), i + 1)
+        sns.boxplot(y=df[col])
+        plt.title(col)
+
+    plt.tight_layout()
+    plt.show()
+
+def correlation_matrix(df):
+
+    corr = df.corr()
+
+    plt.figure(figsize=(12, 8))
+
+    sns.heatmap(
+        corr,
+        annot=True,
+        cmap="coolwarm",
+        fmt=".2f",
+        linewidths=0.5,
+        center=0
+    )
+
+    plt.title("Matrice de corrélation")
+    plt.tight_layout()
+    plt.show()
+    
+    print("\nCorrélation avec Churn :")
+    print(corr["Churn"].sort_values(ascending=False))
+
+
+
+
 
 def main():
-    dataset=pd.read_csv('WA_Fn-UseC_-Telco-Customer-Churn-selected-columns.csv')
-    categorical_features(dataset)
-    print_info(dataset)
+    
+    dataset=pd.read_csv('WA_Fn-UseC_-Telco-Customer-Churn.csv')
+    
+    #print_info(dataset)
+    
+    dataset=drop_col(dataset)
+    
+    dataset=str_to_float(dataset)
+    
+    value_col(dataset)
+    
+    dataset=drop_line(dataset)
+    
+    boxplot(dataset) # boite à moustache
+
+    #print_info(dataset)
+    
+    dataset=categorical_features(dataset)
+    
+    #print_info(dataset)
+    
+    correlation_matrix(dataset)
     
     return dataset
-    
+
 if __name__ == "__main__":
     
-    main()
-    
+    dataset=main()
+
