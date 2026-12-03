@@ -7,7 +7,7 @@ Created on Tue Apr 14 09:06:20 2026
 
 import pandas as pd
 import warnings
-from sklearn.preprocessing import LabelEncoder
+from sklearn.preprocessing import LabelEncoder,Normalizer
 from sklearn.impute import SimpleImputer
 import matplotlib.pyplot as plt
 import numpy as np
@@ -75,10 +75,25 @@ def correlation_matrix(df):
     
     print("\nCorrélation avec Churn :")
     print(corr["Churn"].sort_values(ascending=False))
+    selected_features = corr["Churn"][abs(corr["Churn"]) > 0.02].drop('Churn')
+    return selected_features
 
 
 
+def normaliser(df):
+    nor=Normalizer()
+    df=nor.fit_transform(df)
+    return df
 
+def separer(df):
+    X=df.drop('Churn', axis=1)
+    
+    Y=df["Churn"]
+    return X,Y
+
+def best_feature(features,X):
+    X_filtered = X[features.index]
+    return X_filtered
 
 def main():
     
@@ -102,11 +117,20 @@ def main():
     
     #print_info(dataset)
     
-    correlation_matrix(dataset)
+    selected_features=correlation_matrix(dataset)
     
-    return dataset
+    
+    
+    X,Y=separer(dataset)
+    
+    X=best_feature(selected_features, X)
+    
+    X=normaliser(X)
+    
+    
+    return dataset,X,Y
 
 if __name__ == "__main__":
     
-    dataset=main()
-
+    dataset,X,Y=main()
+    
