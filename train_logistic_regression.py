@@ -3,6 +3,7 @@ import tempfile
 import matplotlib.pyplot as plt
 import mlflow
 import mlflow.sklearn
+import numpy as np
 import optuna
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
@@ -23,13 +24,13 @@ from sklearn.preprocessing import StandardScaler
 mlflow.set_tracking_uri(uri="http://127.0.0.1:5000")
 mlflow.set_experiment("Telco_Customer_Churn_Optuna")
 
-# 2. Chargement et découpage des données prétraitées
-def load_and_split_data(csv_path: str, random_state: int = 42):
-  df = pd.read_csv(csv_path)
-  target_col = "Churn"
 
-  X = df.drop(columns=[target_col])
-  y = df[target_col].astype(int)
+# 2. Chargement et découpage des données prétraitées
+def load_and_split_data( random_state= 42):
+  
+
+  X = pd.read_csv("X_Telco_customer.csv")
+  y = pd.read_csv("Y_Telco_customer.csv")
 
   X_temp, X_test, y_temp, y_test = train_test_split(
       X, y, test_size=0.20, random_state=random_state, stratify=y
@@ -56,39 +57,40 @@ def load_and_split_data(csv_path: str, random_state: int = 42):
       X_test,
   )
 
+
 # 3. Génération de courbe ROC et matrice de confusion
 def save_evaluation_artifacts(
-    model, X_val, y_val, y_pred, y_proba, trial_num: int, output_dir: str
+    model, X_eval, y_eval, y_pred, y_proba, label: str, output_dir: str
 ):
-  cm = confusion_matrix(y_val, y_pred)
+  cm = confusion_matrix(y_eval, y_pred)
   fig_cm, ax_cm = plt.subplots(figsize=(6, 5))
   disp_cm = ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=["No", "Yes"])
   disp_cm.plot(ax=ax_cm, cmap="Blues", colorbar=False)
-  ax_cm.set_title(f"Matrice de confusion - Trial {trial_num}")
-  cm_path = os.path.join(output_dir, f"confusion_matrix_trial_{trial_num}.png")
+  ax_cm.set_title(f"Matrice de confusion - {label}")
+  cm_path = os.path.join(output_dir, f"confusion_matrix_{label}.png")
   fig_cm.tight_layout()
   fig_cm.savefig(cm_path, dpi=150)
   plt.close(fig_cm)
 
-  fpr, tpr, _ = roc_curve(y_val, y_proba)
-  auc_val = roc_auc_score(y_val, y_proba)
+  fpr, tpr, _ = roc_curve(y_eval, y_proba)
+  auc_val = roc_auc_score(y_eval, y_proba)
 
   fig_roc, ax_roc = plt.subplots(figsize=(6, 5))
   ax_roc.plot(fpr, tpr, label=f"ROC curve (AUC = {auc_val:.4f})", linewidth=2)
   ax_roc.plot([0, 1], [0, 1], linestyle="--", color="gray", label="Random")
   ax_roc.set_xlabel("False Positive Rate")
   ax_roc.set_ylabel("True Positive Rate")
-  ax_roc.set_title(f"Courbe ROC - Trial {trial_num}")
+  ax_roc.set_title(f"Courbe ROC - {label}")
   ax_roc.legend(loc="lower right")
-  roc_path = os.path.join(output_dir, f"roc_curve_trial_{trial_num}.png")
+  roc_path = os.path.join(output_dir, f"roc_curve_{label}.png")
   fig_roc.tight_layout()
   fig_roc.savefig(roc_path, dpi=150)
   plt.close(fig_roc)
 
   return cm_path, roc_path
 
-# 4. Fonction objectif Optuna + Child Runs MLflow
 
+# 4. Fonction objectif Optuna + Child Runs MLflow
 def create_objective(X_train, y_train, X_val, y_val):
   def objective(trial: optuna.Trial) -> float:
     params = {
@@ -121,16 +123,16 @@ def create_objective(X_train, y_train, X_val, y_val):
 
       mlflow.log_params(params)
       mlflow.log_metrics(metriques)
-      mlflow.sklearn.log_model(sk_model=model, artifact_path="model")
+      mlflow.sklearn.log_model(sk_model=model, name="model")
 
       with tempfile.TemporaryDirectory() as tmp_dir:
         cm_path, roc_path = save_evaluation_artifacts(
             model=model,
-            X_val=X_val,
-            y_val=y_val,
+            X_eval=X_val,
+            y_eval=y_val,
             y_pred=y_pred,
             y_proba=y_proba,
-            trial_num=trial.number,
+            label=f"trial_{trial.number}",
             output_dir=tmp_dir,
         )
         mlflow.log_artifact(cm_path, artifact_path="plots")
@@ -140,14 +142,13 @@ def create_objective(X_train, y_train, X_val, y_val):
 
   return objective
 
-# 5. Parent Run + Study Optuna (30 trials)
 
+# 5. Parent Run + Study Optuna (30 trials)
 if __name__ == "__main__":
   CSV_PATH = "cleaned_dataset.csv"
+  REGISTERED_MODEL_NAME = "TelcoChurn_LogisticRegression"
 
-  X_train, X_val, X_test, y_train, y_val, y_test, _, _, _ = load_and_split_data(
-      CSV_PATH
-  )
+  X_train, X_val, X_test, y_train, y_val, y_test, X_train_raw, X_val_raw, X_test_raw = load_and_split_data()
 
   with mlflow.start_run(run_name="study_LogisticRegression") as parent_run:
     study = optuna.create_study(
@@ -169,3 +170,65 @@ if __name__ == "__main__":
     print(f"Meilleur F1-score (validation) : {best_f1:.4f}")
     print(f"Meilleurs hyperparamètres     : {best_params}")
     print(f"Parent Run ID                  : {parent_run.info.run_id}")
+
+  # 6. Réentraînement sur Train + Val, évaluation sur Test & MLflow Registry
+  X_train_val_raw = pd.concat([X_train_raw, X_val_raw], axis=0)
+  y_train_val = np.concatenate([y_train, y_val], axis=0)
+
+  final_scaler = StandardScaler()
+  X_train_val_scaled = final_scaler.fit_transform(X_train_val_raw)
+  X_test_final_scaled = final_scaler.transform(X_test_raw)
+
+  final_params = {
+      **best_params,
+      "penalty": "l2",
+      "max_iter": 1000,
+      "random_state": 42,
+  }
+
+  with mlflow.start_run(run_name="final_LogisticRegression_test_eval") as final_run:
+    final_model = LogisticRegression(**final_params)
+    final_model.fit(X_train_val_scaled, y_train_val)
+
+    y_test_pred = final_model.predict(X_test_final_scaled)
+    y_test_proba = final_model.predict_proba(X_test_final_scaled)[:, 1]
+
+    test_metrics = {
+        "test_accuracy": float(accuracy_score(y_test, y_test_pred)),
+        "test_precision": float(
+            precision_score(y_test, y_test_pred, zero_division=0)
+        ),
+        "test_recall": float(recall_score(y_test, y_test_pred, zero_division=0)),
+        "test_f1_score": float(
+            f1_score(y_test, y_test_pred, zero_division=0)
+        ),
+        "test_roc_auc": float(roc_auc_score(y_test, y_test_proba)),
+    }
+
+    mlflow.log_params(final_params)
+    mlflow.log_metrics(test_metrics)
+
+    with tempfile.TemporaryDirectory() as tmp_dir:
+      cm_test_path, roc_test_path = save_evaluation_artifacts(
+          model=final_model,
+          X_eval=X_test_final_scaled,
+          y_eval=y_test,
+          y_pred=y_test_pred,
+          y_proba=y_test_proba,
+          label="test_set",
+          output_dir=tmp_dir,
+      )
+      mlflow.log_artifact(cm_test_path, artifact_path="plots")
+      mlflow.log_artifact(roc_test_path, artifact_path="plots")
+
+    mlflow.sklearn.log_model(
+        sk_model=final_model,
+        name="model",
+        registered_model_name=REGISTERED_MODEL_NAME,
+    )
+
+    print("\n=== Évaluation finale sur Test & Registry ===")
+    for k, v in test_metrics.items():
+      print(f"{k:16s} : {v:.4f}")
+    print(f"Modèle enregistré sous       : {REGISTERED_MODEL_NAME}")
+    print(f"Final Run ID                   : {final_run.info.run_id}")
