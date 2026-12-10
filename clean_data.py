@@ -126,11 +126,16 @@ def main():
     X=best_feature(selected_features, X)
     
     X=normaliser(X)
+
+    X = pd.DataFrame(X)
+
+    Y = pd.DataFrame(Y)
+    X.to_csv("X_Telco_customer.csv", index=False)
+    Y.to_csv("Y_Telco_customer.csv", index=False)
     
     
-    return dataset,X,Y
 
 if __name__ == "__main__":
     
-    dataset,X,Y=main()
+   main()
     
